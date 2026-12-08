@@ -1,0 +1,147 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DSA Lab | C Visualizer</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#e7edf8;font:14px system-ui,sans-serif}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #34435e;background:#1a2941;color:#e7edf8;border-radius:8px;padding:9px 12px}button:hover,button.active{background:#233f60;border-color:#50d5c5}button:disabled{opacity:.45;cursor:not-allowed}input,select{background:#101a2c;color:#edf5ff;border:1px solid #35435e;border-radius:8px;padding:9px;width:110px}header{padding:18px 24px;border-bottom:1px solid #26334a;display:flex;justify-content:space-between;align-items:center}header b{font-size:22px;letter-spacing:-.6px}em{color:#5eead4;font-style:normal}small,.muted{color:#9aaac3}.layout{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(320px,36%);min-height:calc(100vh - 70px)}aside,main,.right{padding:18px;min-width:0}aside{border-right:1px solid #26334a}.right{border-left:1px solid #26334a}nav{display:grid;gap:8px}nav button{text-align:left}h1{font-size:25px;margin:0 0 8px}h2{font-size:15px;margin:0 0 12px}h3{font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:#8b9bb6}.panel{background:#111a2c;border:1px solid #26364e;border-radius:14px;padding:15px;margin:14px 0}.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.primary{background:#176b68;border-color:#3dc4b7}.meta{display:flex;gap:16px;flex-wrap:wrap;color:#a8b8d0}.meta b{color:#6ee7d7}svg{width:100%;height:360px;display:block;background:radial-gradient(#23344e 1px,transparent 1px);background-size:20px 20px}#canvas{overflow:auto}#canvas svg{min-width:480px}.code{font:12px/1.65 ui-monospace,monospace;overflow:auto;max-height:470px;white-space:pre}.line{display:block;padding:0 8px;border-left:3px solid transparent}.line.on{background:#224c49;border-color:#5eead4;color:#fff}.ln{color:#687d99;display:inline-block;width:30px;user-select:none}.log{max-height:190px;overflow:auto;line-height:1.6}.log div{padding:5px 0;border-bottom:1px solid #26334a}.alert{color:#fbbf83}.matrix{display:grid;grid-template-columns:repeat(4,62px);gap:5px}.matrix input{width:62px}.tag{background:#1d3c43;color:#78e9d7;border-radius:20px;padding:5px 10px;font-size:12px}#sequence{overflow-wrap:anywhere;min-height:24px}input[type=range]{padding:0;accent-color:#5eead4} @media(max-width:1050px){.layout{grid-template-columns:170px minmax(0,1fr)}.right{grid-column:2;border-left:0;border-top:1px solid #26334a}aside{grid-row:span 2}}@media(max-width:650px){.layout{display:block}aside{border:0;padding:10px}nav{display:flex;overflow:auto}nav button{white-space:nowrap}main,.right{padding:12px}header{padding:12px}header small{display:none}}
+</style></head><body><header><b><em>⌘</em> DSA Lab</b><small>DATA STRUCTURES / C PROGRAMMING</small><span class="tag">Interactive workspace</span></header><div class="layout"><aside><h3>Explore modules</h3><nav id="nav"></nav><div class="panel muted">Learn by executing. Select an operation, follow the highlighted C statements, and inspect the changing structure.</div></aside><main><h1 id="title"></h1><div class="muted" id="desc"></div><div class="panel"><div id="inputs" class="controls"></div><div id="ops" class="controls" style="margin-top:10px"></div></div><div class="panel"><div class="meta">Time <b id="time">—</b> Space <b id="space">—</b></div></div><div class="panel" id="canvas"><svg id="viz" viewBox="0 0 640 360" role="img" aria-label="Data structure visualization"></svg><div id="sequence"></div></div><div class="panel controls"><button id="play" class="primary">▶ Play</button><button id="step">Step →</button><button id="reset">Reset</button><button id="random">Random data</button><label>Speed <input id="speed" type="range" min="1" max="10" value="5"></label><span id="progress" class="muted"></span></div></main><section class="right"><h2>C implementation <span class="tag">C99</span></h2><div class="panel code" id="code"></div><h2>Execution trace</h2><div class="panel log" id="log" aria-live="polite"></div></section></div><script>
+'use strict';
+const $=id=>document.getElementById(id), clone=x=>JSON.parse(JSON.stringify(x));
+const modules=['Stack','Queue','Singly Linked List','Circular Singly Linked List','Sparse Matrix','Tower of Hanoi','Binary Tree','Binary Search Tree','AVL Tree'];
+let mode=0,state,frames=[],cursor=0,timer=null,playing=false,source=[],stackKind='array'; const CAP=8;
+const node=v=>({v,l:null,r:null}); const height=n=>n?1+Math.max(height(n.l),height(n.r)):0;const bf=n=>height(n.l)-height(n.r);
+function stop(){clearTimeout(timer);playing=false;$('play').textContent='▶ Play'}
+function setup(i){stop();mode=i;frames=[];cursor=0;state=i===5?{rods:[[3,2,1],[],[]],moves:0,calls:[]}:i>=6?{root:null}: {a:[],front:0,rear:0};$('title').textContent=modules[i];$('desc').textContent=['LIFO • array or linked implementation','FIFO • circular array','Nodes connected by next pointers','Last node points to head','Store only non-zero entries','Recursive puzzle • three rods','Construct a tree and explore traversal orders','Ordered search tree','Self-balancing search tree'][i];document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('active',j===i));$('inputs').innerHTML=i===4?'<div class="matrix">'+Array.from({length:16},(_,j)=>`<input type="number" aria-label="Row ${Math.floor(j/4)+1} column ${j%4+1}" value="0">`).join('')+'</div>':i===5?'<label>Disks <select id="disks">'+[3,4,5,6].map(n=>`<option>${n}</option>`).join('')+'</select></label>':`<label>Value <input id="value" type="number" value="10"></label>`+((i===2||i===3)?'<label>Position (1-based) <input id="pos" type="number" min="1" value="1"></label>':i===6?'<label>Parent value <input id="parent" type="number" value="10"></label><select id="side"><option value="l">Left</option><option value="r">Right</option></select>':i===0?'<select id="kind"><option value="array">Array</option><option value="linked">Linked list</option></select>':'');
+let ops=[['Push','Pop','Peek','IsEmpty','IsFull'],['Enqueue','Dequeue','Peek'],['Insert beginning','Insert end','Insert position','Delete beginning','Delete end','Delete value','Search'],['Insert beginning','Insert end','Insert position','Delete beginning','Delete end','Delete value','Search'],['Convert matrix'],['Solve'],['Insert node','Delete subtree','Inorder','Preorder','Postorder','Level-order'],['Insert','Delete','Search'],['Insert','Delete','Search']][i];$('ops').replaceChildren(...ops.map(op=>{let b=document.createElement('button');b.textContent=op;b.onclick=()=>run(op);return b}));if(i===0){$('kind').value=stackKind;$('kind').onchange=e=>{stackKind=e.target.value;setup(0)}}if(i===5)$('disks').onchange=()=>{state={rods:[Array.from({length:+$('disks').value},(_,j)=>+$('disks').value-j),[],[]],moves:0,calls:[]};render()};$('log').textContent='Choose an operation to begin.';$('sequence').textContent='';$('code').textContent='Select an operation to see its C implementation.';$('time').textContent=$('space').textContent='—';render();update()}
+function update(){$('progress').textContent=`${cursor} / ${frames.length} steps`;$('step').disabled=cursor>=frames.length;$('play').disabled=cursor>=frames.length}
+function begin(code,time,space){stop();frames=[];cursor=0;source=code.trim().split('\n');$('code').replaceChildren(...source.map((s,i)=>{let d=document.createElement('span');d.className='line';let num=document.createElement('span');num.className='ln';num.textContent=i+1;d.append(num,document.createTextNode(s));return d}));$('time').textContent=time;$('space').textContent=space;$('log').textContent='';$('sequence').textContent=''}
+let work;function emit(mark,msg,active=null,seq=''){let line=source.findIndex(s=>s.includes('/*'+mark+'*/'));frames.push({s:clone(work),line,msg,active,seq})}
+function advance(){if(cursor>=frames.length){stop();update();return}let f=frames[cursor++];state=clone(f.s);render(f.active);$('sequence').textContent=f.seq;document.querySelectorAll('.line').forEach((e,i)=>e.classList.toggle('on',i===f.line));let l=document.createElement('div');l.textContent=`${cursor}. ${f.msg}`;if(/overflow|underflow|invalid|not found/i.test(f.msg))l.className='alert';$('log').append(l);$('log').scrollTop=$('log').scrollHeight;update();if(cursor>=frames.length)stop()}
+function tick(){if(!playing)return;advance();if(playing)timer=setTimeout(tick,1100-Number($('speed').value)*95)}$('play').onclick=()=>{if(playing)stop();else{playing=true;$('play').textContent='Ⅱ Pause';tick()}};$('step').onclick=()=>{stop();advance()};$('reset').onclick=()=>setup(mode);modules.forEach((m,i)=>{let b=document.createElement('button');b.textContent=m;b.onclick=()=>setup(i);$('nav').append(b)});
+const S='http://www.w3.org/2000/svg';function el(tag,attrs={},txt=''){let e=document.createElementNS(S,tag);for(let [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(txt!=='')e.textContent=txt;$('viz').append(e);return e}function text(x,y,t,c='#b8c9df',size=13){el('text',{x,y,fill:c,'font-size':size,'text-anchor':'middle','dominant-baseline':'middle'},t)}function rect(x,y,w,h,on=false){el('rect',{x,y,width:w,height:h,rx:7,fill:on?'#176b68':'#1b2b45',stroke:on?'#5eead4':'#48617f','stroke-width':1.5})}function arrow(x,y,x2,y2){el('line',{x1:x,y1:y,x2,y2,stroke:'#83a5c9','stroke-width':2,'marker-end':'url(#arr)'})}
+function render(active=null){let v=$('viz');v.replaceChildren();v.style.minWidth='480px';v.setAttribute('viewBox','0 0 640 360');let defs=el('defs');let marker=document.createElementNS(S,'marker');for(let [k,val] of Object.entries({id:'arr',markerWidth:8,markerHeight:8,refX:7,refY:3,orient:'auto'}))marker.setAttribute(k,val);let p=document.createElementNS(S,'path');p.setAttribute('d','M0 0 L7 3 L0 6 Z');p.setAttribute('fill','#83a5c9');marker.append(p);defs.append(marker);
+if(mode===5){state.rods.forEach((r,i)=>{let x=110+i*210;el('line',{x1:x,y1:65,x2:x,y2:300,stroke:'#647c9c','stroke-width':6});el('line',{x1:x-85,y1:300,x2:x+85,y2:300,stroke:'#647c9c','stroke-width':5});r.forEach((d,j)=>{let w=28+d*22;rect(x-w/2,274-j*29,w,24,active===d);text(x,286-j*29,d)});text(x,320,['Source','Auxiliary','Destination'][i])});text(320,22,`Moves: ${state.moves}`);text(320,43,state.calls.join(' → '),'#5eead4',11);return}
+if(mode>=6){let root=state.root;if(!root){text(320,180,'Empty tree');return}let list=[];function walk(n,d){if(!n)return;walk(n.l,d+1);list.push({n,d});walk(n.r,d+1)}walk(root,0);let w=Math.max(640,list.length*65+50),h=Math.max(360,(Math.max(...list.map(o=>o.d))+1)*82+40);v.setAttribute('viewBox',`0 0 ${w} ${h}`);v.style.minWidth=w+'px';let coords=new Map(list.map((o,i)=>[o.n,[45+i*(w-90)/Math.max(1,list.length-1),45+o.d*82]]));if(list.length===1)coords.set(root,[w/2,45]);for(let {n} of list){let [x,y]=coords.get(n);for(let c of [n.l,n.r])if(c){let [a,b]=coords.get(c);arrow(x,y+20,a,b-22)}}for(let {n} of list){let [x,y]=coords.get(n);el('circle',{cx:x,cy:y,r:23,fill:n.v===active?'#176b68':'#1b2b45',stroke:n.v===active?'#5eead4':'#6688ad','stroke-width':2});text(x,y,n.v,'#fff');if(mode===8)text(x,y+35,'BF '+bf(n),Math.abs(bf(n))>1?'#ffab80':'#5eead4',11)}return}
+v.style.minWidth='480px';let a=state.a;if(mode===0&&stackKind==='array'){for(let i=0;i<CAP;i++){let y=310-i*35;rect(260,y,115,32,i===active);text(317,y+16,a[i]??'—');text(240,y+16,i)}if(a.length)text(423,310-(a.length-1)*35+16,'← top');else text(320,25,'top = -1');return}if(mode===1){for(let i=0;i<CAP;i++){let x=20+i*76;rect(x,150,65,50,i===active);let k=(i-state.front+CAP)%CAP;text(x+32,175,k<a.length?a[k]:'—');text(x+32,215,i)}text(320,100,`front = ${state.front}  •  rear = ${a.length?(state.rear+CAP-1)%CAP:'—'}  •  count = ${a.length}`);return}
+let width=mode===4?145:100, gap=30,w=Math.max(640,a.length*(width+gap)+80);v.setAttribute('viewBox',`0 0 ${w} 360`);v.style.minWidth=w+'px';if(!a.length){text(320,180,'head = NULL');return}text(60,105,mode===0?'top':'head');arrow(60,115,60,145);a.forEach((val,i)=>{let x=15+i*(width+gap);rect(x,145,width,52,i===active);let data=Array.isArray(val)?val.join(' | '):val;text(x+(width-25)/2,171,data);el('line',{x1:x+width-25,y1:145,x2:x+width-25,y2:197,stroke:'#48617f'});text(x+width-12,171,'•');if(i<a.length-1)arrow(x+width-12,171,x+width+gap,171);else if(mode===3){el('path',{d:`M${x+width-12} 185 V260 H15 V200`,fill:'none',stroke:'#5eead4','stroke-width':2,'marker-end':'url(#arr)'})}else{arrow(x+width-12,171,x+width+15,171);text(x+width+37,171,'NULL')}})}
+// Each trace marker identifies a meaningful executable C statement.
+function linear(op,val){let a=work.a, linked=mode===0&&stackKind==='linked', stack=mode===0, list=mode===2||mode===3, circular=mode===3;
+if(stack&&!linked||mode===1){let q=!stack, def=q?'#define CAP 8\ntypedef struct { int a[CAP], front, rear, count; } Queue;':'#define CAP 8\ntypedef struct { int a[CAP], top; } Stack;';let type=q?'Queue':'Stack', empty=q?'s->count == 0':'s->top == -1', full=q?'s->count == CAP':'s->top == CAP-1';let add=op==='Push'||op==='Enqueue', remove=op==='Pop'||op==='Dequeue', check=op.startsWith('Is');let code=def+'\n'+(check?`int ${op}(${type} *s) {\n  return ${op==='IsEmpty'?empty:full}; /*check*/\n}`:`int ${op.toLowerCase()}(${type} *s, ${add?'int value':'int *out'}) {\n  if (${add?full:empty}) return 0; /*check*/\n`+(add?(q?'  s->a[s->rear] = value; /*change*/\n  s->rear = (s->rear + 1) % CAP; /*pointer*/\n  s->count++; /*count*/':'  s->a[++s->top] = value; /*change*/'):q?'  *out = s->a[s->front]; /*read*/'+(remove?'\n  s->front = (s->front + 1) % CAP; /*pointer*/\n  s->count--; /*count*/':''):'  *out = s->a[s->top]; /*read*/'+(remove?'\n  s->top--; /*change*/':''))+'\n  return 1; /*done*/\n}');begin(code,'O(1)','O(1) auxiliary');if(check){emit('check',`${op}: ${op==='IsEmpty'?!a.length:a.length===CAP}`);return}emit('check',add?(a.length===CAP?'Overflow: structure is full':'Capacity available'):(a.length?'Structure is not empty':'Underflow: structure is empty'));if(add?a.length===CAP:!a.length)return;if(add){a.push(val);emit('change',`Store ${val}`,q?work.rear:a.length-1);if(q){work.rear=(work.rear+1)%CAP;emit('pointer','Advance rear modulo capacity');emit('count','Increment count')}}else{let i=q?0:a.length-1;emit('read',`Read ${a[i]}`,q?work.front:i);if(remove){if(q){a.shift();work.front=(work.front+1)%CAP;emit('pointer','Advance front modulo capacity');emit('count','Decrement count')}else{a.pop();emit('change','Decrement top')}}}emit('done','Operation complete');return}
+let def='#include <stdlib.h>\ntypedef struct Node {\n  int data;\n  struct Node *next;\n} Node;';let insert=op.startsWith('Insert')||op==='Push', search=op==='Search', check=op==='IsEmpty'||op==='IsFull'||op==='Peek';let pos=op==='Push'||op.includes('beginning')||op==='Pop'?0:op.includes('end')?(insert?a.length:a.length-1):op==='Insert position'?Number($('pos').value)-1:a.indexOf(val);
+if(check){begin(def+'\n'+(op==='IsFull'?'int isFull(void) {\n  Node *p = malloc(sizeof *p); /*test*/\n  if (!p) return 1; /*check*/\n  free(p); return 0; /*done*/\n}':op==='IsEmpty'?'int isEmpty(Node *head) {\n  return head == NULL; /*check*/\n}':'int peek(Node *head, int *out) {\n  if (!head) return 0; /*check*/\n  *out = head->data; /*read*/\n  return 1;\n}'),'O(1)','O(1)');emit('check',op==='IsFull'?'Linked stack has no fixed capacity; allocation failure is not simulated':op==='IsEmpty'?`IsEmpty: ${!a.length}`:a.length?'Top exists':'Underflow');if(op==='Peek'&&a.length)emit('read',`Top = ${a[0]}`,0);return}
+if(search){begin(def+`\nNode *search(Node *head, int value) {\n  Node *p = head;\n  if (!p) return NULL; /*empty*/\n  ${circular?'do {':'while (p) {'}\n    if (p->data == value) return p; /*compare*/\n    p = p->next; /*next*/\n  }${circular?' while (p != head);':''}\n  return NULL; /*missing*/\n}`,'O(n)','O(1)');if(!a.length)emit('empty','Empty list');else{for(let i=0;i<a.length;i++){emit('compare',`Compare ${a[i]} with ${val}`,i);if(a[i]===val)return;emit('next','Follow next pointer',i)}emit('missing','Value not found')}return}
+let byValue=op==='Delete value', fastHead=linked||op.includes('beginning')&&!circular;let code=def+`\nint ${insert?'insert':'erase'}(Node **head, int ${byValue?'value':'pos'}${insert?', int value':''}) {\n  Node *p = *head, *prev = NULL;\n  ${byValue?'if (!p) return 0;':'if (pos < 0) return 0;'} /*check*/\n`;
+if(circular)code+='  Node *tail = *head;\n  if (tail) while (tail->next != *head) tail = tail->next; /*tail*/\n';
+code+=byValue?`  while (p && p->data != value) { /*walk*/\n    prev = p; p = p->next;\n    ${circular?'if (p == *head) return 0;':''}\n  }\n  if (!p) return 0; /*invalid*/\n`:`  for (int i=0; i<pos; ++i) { /*walk*/\n    if (!p) return 0; /*invalid*/\n    prev = p; p = p->next;\n    ${circular?'if (p == *head) p = NULL;':''}\n  }\n`;
+if(insert)code+=`  Node *n = malloc(sizeof *n); /*alloc*/\n  if (!n) return 0;\n  n->data = value;\n  n->next = ${circular?'p ? p : (*head ? *head : n)':'p'}; /*link*/\n  if (prev) prev->next = n; else *head = n; /*change*/\n`+(circular?'  if (!tail || !p) tail = n;\n  tail->next = *head; /*close*/\n':'');else code+=`  if (!p) return 0; /*invalid*/\n  ${circular?'if (p->next == p) *head = NULL;\n  else {\n    if (prev) prev->next = p->next; else *head = p->next;\n    if (tail == p) tail = prev;\n    tail->next = *head;\n  } /*change*/':'if (prev) prev->next = p->next; else *head = p->next; /*change*/'}\n  free(p); /*free*/\n`;code+='  return 1; /*done*/\n}';begin(code,fastHead?'O(1)':'O(n)','O(1) auxiliary');emit('check','Validate operation');if(pos<0||!Number.isInteger(pos)||pos>(insert?a.length:a.length-1)){emit(pos<0&&!byValue?'check':source.some(s=>s.includes('/*invalid*/'))?'invalid':'check',a.length?'Invalid position or value not found':'Underflow: empty list');return}if(circular&&a.length)emit('tail','Locate circular tail',a.length-1);for(let i=0;i<pos;i++)emit('walk',`Follow node ${a[i]}`,i);if(insert){emit('alloc','Allocate new node with malloc');emit('link','Set new node next pointer');a.splice(pos,0,val);emit('change',`Insert ${val}`,pos);if(circular)emit('close','Tail points back to head',a.length-1)}else{let old=a.splice(pos,1)[0];emit('change',`Unlink ${old}`,pos);emit('free',`Free removed node ${old}`)}emit('done','Operation complete')}
+function sparse(){begin(`#include <stdlib.h>\ntypedef struct Node {\n  int row, col, val;\n  struct Node *next;\n} Node;\nNode *convert(int a[4][4]) {\n  Node *head=NULL, **tail=&head;\n  for(int r=0;r<4;r++)\n    for(int c=0;c<4;c++) {\n      if(a[r][c]==0) continue; /*test*/\n      Node *n=malloc(sizeof *n); /*alloc*/\n      if(!n) { while(head){n=head;head=head->next;free(n);} return NULL; }\n      *n=(Node){r,c,a[r][c],NULL};\n      *tail=n; tail=&n->next; /*link*/\n    }\n  return head; /*done*/\n}`,'O(rows × columns)','O(k) stored nodes');work.a=[];[...$('inputs').querySelectorAll('input')].forEach((e,i)=>{let v=Number(e.value);emit('test',`Inspect [${Math.floor(i/4)}, ${i%4}] = ${v}`);if(v){emit('alloc','Allocate non-zero entry');work.a.push([Math.floor(i/4),i%4,v]);emit('link','Append row, column, value',work.a.length-1)}});emit('done','Sparse list complete')}
+function hanoi(){let n=+$('disks').value;work={rods:[Array.from({length:n},(_,i)=>n-i),[],[]],moves:0,calls:[]};begin(`void move(int disk, int from, int to);\nvoid hanoi(int n, int from, int aux, int to) {\n  if (n == 0) return; /*base*/\n  hanoi(n-1, from, to, aux); /*left*/\n  move(n, from, to); /*move*/\n  hanoi(n-1, aux, from, to); /*right*/\n} `,'O(2ⁿ)','O(n) recursion');function go(n,f,a,t){work.calls.push(`H(${n},${'SAT'[f]}→${'SAT'[t]})`);if(!n){emit('base','Base case: return');work.calls.pop();return}emit('left',`Move ${n-1} disks to auxiliary`);go(n-1,f,t,a);work.rods[t].push(work.rods[f].pop());work.moves++;emit('move',`Move disk ${n} from ${'SAT'[f]} to ${'SAT'[t]}`,n);emit('right',`Move ${n-1} disks to destination`);go(n-1,a,f,t);work.calls.pop()}go(n,0,1,2);emit('base','All disks moved; recursion complete')}
+const treeDef=`#include <stdlib.h>
+#include <stdio.h>
+typedef struct Node {
+  int data;
+  struct Node *left, *right;
+} Node;
+Node *make(int v) {
+  Node *n=malloc(sizeof *n);
+  if (!n) exit(EXIT_FAILURE);
+  *n=(Node){v,NULL,NULL};
+  return n;
+}`;
+function find(n,v){return !n?null:n.v===v?n:find(n.l,v)||find(n.r,v)}
+function binary(op,val){let traversal=['Inorder','Preorder','Postorder','Level-order'].includes(op);if(traversal){let level=op==='Level-order',code=treeDef+'\n'+(level?`// Queue capacity must be at least the number of nodes.
+void level(Node *root, Node **q) {
+  int f=0,r=0;
+  if(root) q[r++]=root; /*start*/
+  while(f<r) {
+    Node *n=q[f++]; /*take*/
+    printf("%d ",n->data); /*visit*/
+    if(n->left) q[r++]=n->left; /*left*/
+    if(n->right) q[r++]=n->right; /*right*/
+  }
+}`:`void traverse(Node *n) {
+  if(!n) return; /*base*/
+${op==='Preorder'?'  printf("%d ",n->data); /*visit*/\n':''}  traverse(n->left); /*left*/
+${op==='Inorder'?'  printf("%d ",n->data); /*visit*/\n':''}  traverse(n->right); /*right*/
+${op==='Postorder'?'  printf("%d ",n->data); /*visit*/\n':''}}`);begin(code,'O(n)',level?'O(n) queue':'O(h) recursion');let seq=[];let visit=n=>{seq.push(n.v);emit('visit',`Visit ${n.v}`,n.v,seq.join(' → '))};if(level){let q=work.root?[work.root]:[];emit('start','Initialize queue');while(q.length){let n=q.shift();emit('take',`Dequeue ${n.v}`,n.v,seq.join(' → '));visit(n);for(let [k,m] of [['l','left'],['r','right']])if(n[k]){q.push(n[k]);emit(m,`Enqueue ${n[k].v}`,n[k].v,seq.join(' → '))}}}else{function walk(n){if(!n){emit('base','NULL: return',null,seq.join(' → '));return}if(op==='Preorder')visit(n);emit('left',`Recurse left of ${n.v}`,n.v,seq.join(' → '));walk(n.l);if(op==='Inorder')visit(n);emit('right',`Recurse right of ${n.v}`,n.v,seq.join(' → '));walk(n.r);if(op==='Postorder')visit(n)}walk(work.root)}return}
+let insert=op==='Insert node';begin(treeDef+'\n'+(insert?`Node *find(Node *n,int v) {
+  if(!n || n->data==v) return n; /*find*/
+  Node *p=find(n->left,v);
+  return p?p:find(n->right,v);
+}
+int insert(Node **root,int parent,int side,int v) {
+  if(find(*root,v)) return 0; /*check*/
+  if(!*root) { *root=make(v); return 1; } /*root*/
+  Node *p=find(*root,parent); /*parent*/
+  if(!p) return 0; /*invalid*/
+  Node **slot=side?&p->right:&p->left;
+  if(*slot) return 0; /*occupied*/
+  *slot=make(v); /*change*/
+  return 1;
+}`:`void clear(Node *n) {
+  if(!n) return;
+  clear(n->left); clear(n->right);
+  free(n); /*free*/
+}
+int erase(Node **p,int v) {
+  if(!*p) return 0; /*missing*/
+  if((*p)->data==v) { /*compare*/
+    clear(*p); *p=NULL; /*change*/
+    return 1;
+  }
+  return erase(&(*p)->left,v)||erase(&(*p)->right,v);
+}`),'O(n)','O(h) recursion');if(insert){if(find(work.root,val)){emit('check','Invalid: duplicate value');return}if(!work.root){work.root=node(val);emit('root','Create root',val);return}let p=find(work.root,+$('parent').value),k=$('side').value;emit('parent','Locate selected parent',p?.v);if(!p){emit('invalid','Parent not found');return}if(p[k]){emit('occupied','Invalid: child slot already occupied');return}p[k]=node(val);emit('change','Attach new child',val)}else{function erase(p,k){let n=p[k];if(!n)return false;emit('compare',`Compare ${n.v}`,n.v);if(n.v===val){p[k]=null;emit('change','Delete selected subtree');return true}return erase(n,'l')||erase(n,'r')}if(!erase(work,'root'))emit('missing','Value not found')}}
+const avlCode=`int max(int a,int b){return a>b?a:b;}
+int h(Node *n){return n?1+max(h(n->left),h(n->right)):0;}
+int bf(Node *n){return n?h(n->left)-h(n->right):0;}
+Node *rightRotate(Node *y){
+  Node *x=y->left, *t=x->right;
+  x->right=y; y->left=t; /*rotR*/
+  return x;
+}
+Node *leftRotate(Node *x){
+  Node *y=x->right, *t=y->left;
+  y->left=x; x->right=t; /*rotL*/
+  return y;
+}
+Node *balance(Node *n){
+  int b=bf(n); /*bf*/
+  if(b>1){
+    if(bf(n->left)<0) n->left=leftRotate(n->left); /*LR*/
+    return rightRotate(n); /*LL*/
+  }
+  if(b< -1){
+    if(bf(n->right)>0) n->right=rightRotate(n->right); /*RL*/
+    return leftRotate(n); /*RR*/
+  }
+  return n;
+}`;
+function ordered(op,val){let avl=mode===8,search=op==='Search',insert=op==='Insert',code=treeDef+'\n'+(avl&&!search?avlCode+'\n':'')+(search?`Node *search(Node *n,int v){
+  while(n){
+    if(v==n->data) return n; /*compare*/
+    if(v<n->data) n=n->left; /*left*/
+    else n=n->right; /*right*/
+  }
+  return NULL; /*missing*/
+}`:insert?`Node *insert(Node *n,int v){
+  if(!n) return make(v); /*create*/
+  if(v<n->data) n->left=insert(n->left,v); /*left*/
+  else if(v>n->data) n->right=insert(n->right,v); /*right*/
+  else return n; /*duplicate*/
+  return ${avl?'balance(n)':'n'}; /*done*/
+}`:`Node *erase(Node *n,int v){
+  if(!n) return NULL; /*missing*/
+  if(v<n->data) n->left=erase(n->left,v); /*left*/
+  else if(v>n->data) n->right=erase(n->right,v); /*right*/
+  else {
+    if(!n->left || !n->right){
+      Node *child=n->left?n->left:n->right;
+      free(n); return child; /*remove*/
+    }
+    Node *s=n->right;
+    while(s->left) s=s->left; /*successor*/
+    n->data=s->data; /*replace*/
+    n->right=erase(n->right,s->data);
+  }
+  return ${avl?'balance(n)':'n'}; /*done*/
+}`);begin(code,avl&&!search?'O(n) worst (recomputed heights)':avl?'O(log n)':'O(h), worst O(n)',search?'O(1)':'O(h) recursion');function rot(p,k,dir){let x=p[k],y=dir==='L'?x.r:x.l;if(dir==='L'){x.r=y.l;y.l=x}else{x.l=y.r;y.r=x}p[k]=y;emit('rot'+dir,`${dir==='L'?'Left':'Right'} rotation at ${x.v}`,y.v)}function balance(p,k){let n=p[k];if(!avl||!n)return;let b=bf(n);emit('bf',`Balance factor of ${n.v} = ${b}`,n.v);if(b>1){if(bf(n.l)<0){emit('LR','LR imbalance: rotate left child first',n.v);rot(n,'l','L')}else emit('LL','LL imbalance',n.v);rot(p,k,'R')}else if(b< -1){if(bf(n.r)>0){emit('RL','RL imbalance: rotate right child first',n.v);rot(n,'r','R')}else emit('RR','RR imbalance',n.v);rot(p,k,'L')}}
+if(search){let n=work.root;while(n){emit('compare',`Compare ${val} with ${n.v}`,n.v);if(n.v===val){emit('compare',`Found ${val}`,n.v);return}let k=val<n.v?'l':'r';emit(k==='l'?'left':'right',`Go ${k==='l'?'left':'right'}`,n.v);n=n[k]}emit('missing','Value not found');return}function edit(p,k,v){let n=p[k];if(!n){if(insert){p[k]=node(v);emit('create',`Allocate node ${v}`,v)}else emit('missing','Value not found');return}if(v<n.v||v>n.v){let d=v<n.v?'l':'r';emit(d==='l'?'left':'right',`${v} ${d==='l'?'<':'>'} ${n.v}: go ${d==='l'?'left':'right'}`,n.v);edit(n,d,v)}else if(insert){emit('duplicate','Invalid: duplicate keys are not inserted',v);return}else if(!n.l||!n.r){let count=Number(!!n.l)+Number(!!n.r);p[k]=n.l||n.r;emit('remove',`Delete ${v}: ${count} child case; free node`);return}else{let s=n.r;emit('successor','Two children: find inorder successor',s.v);while(s.l){s=s.l;emit('successor','Follow left pointer',s.v)}n.v=s.v;emit('replace',`Replace key with successor ${s.v}`,s.v);edit(n,'r',s.v)}balance(p,k);emit('done','Return subtree root',p[k]?.v)}edit(work,'root',val)}
+function run(op){if(mode!==4&&mode!==5&&!Number.isInteger(+$('value').value)){alert('Enter an integer.');return}work=clone(state);let v=+$('value')?.value;if(mode<4)linear(op,v);else if(mode===4)sparse();else if(mode===5)hanoi();else if(mode===6)binary(op,v);else ordered(op,v);update();if(frames.length){playing=true;$('play').textContent='Ⅱ Pause';tick()}}
+$('random').onclick=()=>{setup(mode);let vals=Array.from({length:7},(_,i)=>i*10+5).sort(()=>Math.random()-.5);if(mode===4){$('inputs').querySelectorAll('input').forEach(e=>e.value=Math.random()<.65?0:1+Math.floor(Math.random()*9));run('Convert matrix');return}if(mode===5){$('disks').value=3+Math.floor(Math.random()*4);$('disks').onchange();return}if(mode>=6){if(mode===6){state.root=node(vals[0]);state.root.l=node(vals[1]);state.root.r=node(vals[2]);state.root.l.l=node(vals[3]);state.root.r.r=node(vals[4])}else if(mode===8){let a=vals.sort((a,b)=>a-b);function build(a){if(!a.length)return null;let m=Math.floor(a.length/2),n=node(a[m]);n.l=build(a.slice(0,m));n.r=build(a.slice(m+1));return n}state.root=build(a)}else{for(let v of vals){let p=state,k='root';while(p[k]){p=p[k];k=v<p.v?'l':'r'}p[k]=node(v)}}}else{state.a=vals.slice(0,5);state.rear=5}render();$('log').textContent='Random sample loaded.'};setup(0);
+</script></body></html>
